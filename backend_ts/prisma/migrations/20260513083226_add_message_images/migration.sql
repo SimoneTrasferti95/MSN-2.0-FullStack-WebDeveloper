@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE `message` ADD COLUMN `imageUrl` VARCHAR(191) NULL,
+    ADD COLUMN `type` ENUM('TEXT', 'IMAGE') NOT NULL DEFAULT 'TEXT';

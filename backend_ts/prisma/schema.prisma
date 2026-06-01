@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ONLINE
+  OFFLINE
+  AWAY
+  HIDDEN
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+}
+
+enum RoomMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum CallType {
+  AUDIO
+  VIDEO
+}
+
+enum CallStatus {
+  ONGOING
+  ENDED
+  CANCELLED
+}
+enum AccountStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+enum MessageType {
+  TEXT
+  IMAGE
+  AUDIO
+}
+
+model User {
+  id           Int        @id @default(autoincrement()) @db.UnsignedInt
+  name         String     @db.VarChar(100)
+  surname      String     @db.VarChar(100)
+  username     String     @unique @db.VarChar(255)
+  email        String     @unique @db.VarChar(255)
+  passwordHash String?    @db.VarChar(255)
+  phone        String?    @db.VarChar(13)
+  address      String?    @db.VarChar(255)
+  pictureUrl   String?
+  role         Role       @default(USER)
+  status       UserStatus @default(OFFLINE)
+  created      DateTime   @default(now())
+  deleted      Boolean    @default(false)
+
+  accountStatus AccountStatus @default(PENDING)
+  approvedAt    DateTime?
+  approvedById  Int?          @db.UnsignedInt
+  resetToken        String?
+  resetTokenExpires DateTime?
+
+  mustChangePassword   Boolean           @default(true)
+  passwordResetToken   String?           @db.VarChar(255)
+  passwordResetExpires DateTime?
+  roomMemberships      RoomMember[]
+  messages             Message[]
+  createdCallSessions  CallSession[]     @relation("CallCreator")
+  callParticipations   CallParticipant[]
+}
+
+model Message {
+  id      Int           @id @default(autoincrement()) @db.UnsignedInt
+  userId  Int?          @db.UnsignedInt
+  content String        @db.Text
+  roomId  Int           @db.UnsignedInt
+  date    DateTime      @default(now())
+  status  MessageStatus @default(SENT)
+  type     MessageType @default(TEXT)
+  imageUrl String?
+
+  room   ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  sender User?    @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([roomId, date])
+  @@index([userId, date])
+}
+
+model ChatRoom {
+  id        Int      @id @default(autoincrement()) @db.UnsignedInt
+  name      String?  @db.VarChar(100)
+  isGroup   Boolean  @default(false)
+  directKey String?  @unique @db.VarChar(255)
+  created   DateTime @default(now())
+
+  members  RoomMember[]
+  messages Message[]
+  calls    CallSession[]
+
+  @@index([isGroup])
+}
+
+model RoomMember {
+  roomId     Int            @db.UnsignedInt
+  userId     Int            @db.UnsignedInt
+  role       RoomMemberRole @default(MEMBER)
+  joinedAt   DateTime       @default(now())
+  leftAt     DateTime?
+  lastReadAt DateTime?
+  mutedUntil DateTime?
+
+  room ChatRoom @relation(fields: [roomId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([roomId, userId])
+  @@index([userId])
+}
+
+model CallSession {
+  id          Int        @id @default(autoincrement()) @db.UnsignedInt
+  roomId      Int        @db.UnsignedInt
+  createdById Int        @db.UnsignedInt
+  type        CallType   @default(VIDEO)
+  status      CallStatus @default(ONGOING)
+  startedAt   DateTime   @default(now())
+  endedAt     DateTime?
+
+  room         ChatRoom          @relation(fields: [roomId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  createdBy    User              @relation("CallCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  participants CallParticipant[]
+
+  @@index([roomId, startedAt])
+  @@index([status])
+}
+
+model CallParticipant {
+  id            Int       @id @default(autoincrement()) @db.UnsignedInt
+  callId        Int       @db.UnsignedInt
+  userId        Int       @db.UnsignedInt
+  joinedAt      DateTime  @default(now())
+  leftAt        DateTime?
+  audioEnabled  Boolean   @default(true)
+  videoEnabled  Boolean   @default(true)
+  screenSharing Boolean   @default(false)
+
+  call CallSession @relation(fields: [callId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([callId, userId])
+  @@index([userId, joinedAt])
+}
